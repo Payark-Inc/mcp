@@ -1,59 +1,94 @@
 import { Hono } from "hono";
-import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
-import { PayArkMcpServer } from "./server.ts";
+import { streamSSE } from "hono/streaming";
+import { PayArkMcpServer } from "./server.js";
+import { HonoSSETransport } from "./hono-transport.js";
 
 const app = new Hono();
 const mcpServer = new PayArkMcpServer();
 
+// Active transports by session ID
+const sessions = new Map<string, HonoSSETransport>();
+
 /**
- * SSE Endpoint for MCP
+ * SSE Endpoint: Setup connection and return session ID + message endpoint.
  *
- * Authentication:
- * The PAT should be provided via the `Authorization` header
- * (Bearer pat_...) or a query parameter `pat` when establishing
- * the connection.
+ * Requirements:
+ * 1. Authorization header with "Bearer pat_..."
+ * OR
+ * 2. ?pat=pat_... query parameter
  */
 app.get("/sse", async (c) => {
-  const pat =
-    c.req.header("Authorization")?.replace("Bearer ", "") || c.req.query("pat");
+  const authHeader = c.req.header("Authorization");
+  const pat = authHeader?.startsWith("Bearer ")
+    ? authHeader.substring(7)
+    : c.req.query("pat");
 
-  if (!pat || !pat.startsWith("pat_")) {
-    return c.json(
-      { error: "Unauthorized: Valid PAT required to connect." },
-      401,
-    );
+  if (!pat) {
+    return c.json({ error: "Missing Personal Access Token (PAT)" }, 401);
   }
 
-  // Initialize the specific connection with this PAT
-  // Note: For a true multi-tenant cloud MCP, we'd need to map
-  // transport IDs to SDK instances. For now, we assume one connection/instance.
+  // Initialize server logic with this PAT (simplified: one per server instance for now,
+  // or we could make it per session)
   mcpServer.authenticate(pat);
 
-  const transport = new SSEServerTransport("/messages", c.res);
+  return streamSSE(c, async (stream) => {
+    const transport = new HonoSSETransport("/messages", stream);
+    const sessionId = transport.sessionId;
+    sessions.set(sessionId, transport);
 
-  await mcpServer.getTransportHandler().connect(transport);
+    transport.onclose = () => {
+      sessions.delete(sessionId);
+    };
 
-  // Hono handles the response stream via the transport
-  return c.res;
+    await mcpServer.getTransportHandler().connect(transport);
+
+    console.log(`[mcp] New session started: ${sessionId}`);
+
+    // Wait until stream is closed
+    while (true) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      // streamSSE in hono-standard doesn't have aborted flag easily accessible?
+      // Actually, stream is a SSEWriter which has 'stream' property but it's internal.
+      // Hono documentation says we can check 'c.req.raw.signal.aborted'
+      if (c.req.raw.signal.aborted) {
+        await transport.close();
+        break;
+      }
+    }
+  });
 });
 
 /**
- * Message Endpoint
- * Used by the client to send messages to the server after SSE is established.
+ * Message Endpoint: Client POSTs JSON-RPC messages here.
  */
 app.post("/messages", async (c) => {
-  // We need to route this to the same transport instance.
-  // SSEServerTransport handles the incoming HTTP request.
-  // In a real app, we use a Map or Session to find the right transport.
+  const sessionId = c.req.query("sessionId");
+  const transport = sessions.get(sessionId || "");
 
-  // Placeholder: Simplified routing for single connection
-  return c.json({ status: "ok" });
+  if (!transport) {
+    return c.text("Session not found", 404);
+  }
+
+  try {
+    const message = await c.req.json();
+    await transport.handlePostMessage(message);
+    return c.text("accepted");
+  } catch (err: any) {
+    return c.text(err.message, 400);
+  }
 });
 
-const port = process.env.PORT || 3001;
-console.log(`PayArk MCP Server running on http://localhost:${port}`);
+// Root endpoint for status
+app.get("/", (c) => {
+  return c.json({
+    name: "PayArk MCP Server",
+    status: "online",
+    transport: "sse",
+    sessions: sessions.size,
+  });
+});
 
 export default {
-  port,
+  port: process.env.PORT || 3001,
   fetch: app.fetch,
 };

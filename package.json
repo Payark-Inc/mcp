@@ -12,7 +12,7 @@
     },
     "dependencies": {
         "@modelcontextprotocol/sdk": "^1.2.0",
-        "@payark/sdk-internal": "workspace:*",
+        "@payark/sdk": "workspace:*",
         "hono": "^4.6.0",
         "zod": "^3.23.0"
     },

@@ -9,7 +9,13 @@
         "allowImportingTsExtensions": true,
         "noEmit": true,
         "resolveJsonModule": true,
-        "isolatedModules": true
+        "isolatedModules": true,
+        "baseUrl": ".",
+        "paths": {
+            "@payark/sdk": [
+                "../sdk/src/index.ts"
+            ]
+        }
     },
     "include": [
         "src/**/*"

@@ -1,5 +1,5 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { PayArk } from "@payark/sdk-internal";
+import { PayArk } from "@payark/sdk";
 import { z } from "zod";
 import {
   CallToolRequestSchema,
@@ -75,6 +75,20 @@ export class PayArkMcpServer {
             required: ["projectId"],
           },
         },
+        {
+          name: "get_payment",
+          description: "Get detailed information about a specific payment.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              id: {
+                type: "string",
+                description: "The unique payment ID (e.g. pay_...).",
+              },
+            },
+            required: ["id"],
+          },
+        },
       ],
     }));
 
@@ -117,6 +131,24 @@ export class PayArkMcpServer {
                 {
                   type: "text",
                   text: JSON.stringify(payments, null, 2),
+                },
+              ],
+            };
+          }
+          case "get_payment": {
+            const { id } = z
+              .object({
+                id: z.string(),
+              })
+              .parse(args);
+
+            const payment = await this.sdk.payments.retrieve(id);
+
+            return {
+              content: [
+                {
+                  type: "text",
+                  text: JSON.stringify(payment, null, 2),
                 },
               ],
             };

@@ -41,8 +41,10 @@ export class PayArkMcpServer {
     this.pat = pat;
     this.sdk = new PayArk({
       apiKey: pat,
-      // Use local API by default in dev, or override via env
-      baseUrl: process.env.PAYARK_API_URL || "http://localhost:3000",
+      // Use hosted API by default, or override via env
+      baseUrl:
+        process.env.PAYARK_API_URL ||
+        "https://payark-api.codimo-dev.workers.dev",
     });
   }
 

@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { PayArkMcpServer } from "./server.js";
 import { HonoSSETransport } from "./hono-transport.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
 const app = new Hono();
 const mcpServer = new PayArkMcpServer();
@@ -17,7 +18,7 @@ const sessions = new Map<string, HonoSSETransport>();
  * OR
  * 2. ?pat=pat_... query parameter
  */
-app.get("/sse", async (c) => {
+app.get("/sse", async (c: any) => {
   const authHeader = c.req.header("Authorization");
   const pat = authHeader?.startsWith("Bearer ")
     ? authHeader.substring(7)
@@ -31,7 +32,7 @@ app.get("/sse", async (c) => {
   // or we could make it per session)
   mcpServer.authenticate(pat);
 
-  return streamSSE(c, async (stream) => {
+  return streamSSE(c, async (stream: any) => {
     const transport = new HonoSSETransport("/messages", stream);
     const sessionId = transport.sessionId;
     sessions.set(sessionId, transport);
@@ -42,7 +43,7 @@ app.get("/sse", async (c) => {
 
     await mcpServer.getTransportHandler().connect(transport);
 
-    console.log(`[mcp] New session started: ${sessionId}`);
+    console.error(`[mcp] New session started: ${sessionId}`);
 
     // Wait until stream is closed
     while (true) {
@@ -61,7 +62,7 @@ app.get("/sse", async (c) => {
 /**
  * Message Endpoint: Client POSTs JSON-RPC messages here.
  */
-app.post("/messages", async (c) => {
+app.post("/messages", async (c: any) => {
   const sessionId = c.req.query("sessionId");
   const transport = sessions.get(sessionId || "");
 
@@ -74,6 +75,7 @@ app.post("/messages", async (c) => {
     await transport.handlePostMessage(message);
     return c.text("accepted");
   } catch (err: any) {
+    console.error(`[mcp] Error handling message: ${err.message}`);
     return c.text(err.message, 400);
   }
 });
@@ -100,12 +102,17 @@ if (process.env.PAYARK_PAT) {
     .then(() => {
       console.error("[mcp] PayArk Server running on stdio");
     })
-    .catch((err) => {
+    .catch((err: any) => {
       console.error("[mcp] Failed to start stdio transport:", err);
     });
+} else {
+  // Otherwise, start the Hono web server (SSE mode)
+  const port = Number(process.env.PORT) || 3001;
+  Bun.serve({
+    port,
+    fetch: app.fetch,
+  });
+  console.error(
+    `[mcp] PayArk Server running on http://localhost:${port} (SSE)`,
+  );
 }
-
-export default {
-  port: process.env.PORT || 3001,
-  fetch: app.fetch,
-};

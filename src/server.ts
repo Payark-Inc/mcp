@@ -1,5 +1,5 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { PayArk } from "@payark/sdk";
+import { PayArk } from "@payark/sdk-internal";
 import { z } from "zod";
 import {
   CallToolRequestSchema,

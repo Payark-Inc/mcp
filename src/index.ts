@@ -1,3 +1,4 @@
+#!/usr/bin/env bun
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { PayArkMcpServer } from "./server.js";
@@ -90,29 +91,50 @@ app.get("/", (c) => {
   });
 });
 
-// ── Stdio Support ────────────────────────────────────────────────────────────
-// If PAYARK_PAT is set in the environment, we assume the server is being run
-// in stdio mode (e.g., via Claude Desktop, Cursor, or CLI).
-if (process.env.PAYARK_PAT) {
-  const transport = new StdioServerTransport();
-  mcpServer.authenticate(process.env.PAYARK_PAT);
-  mcpServer
-    .getTransportHandler()
-    .connect(transport)
-    .then(() => {
-      console.error("[mcp] PayArk Server running on stdio");
-    })
-    .catch((err: any) => {
-      console.error("[mcp] Failed to start stdio transport:", err);
+// ── Server Execution ─────────────────────────────────────────────────────────
+
+async function main() {
+  const isSSE = process.argv.includes("--sse");
+
+  if (isSSE) {
+    const port = Number(process.env.PORT) || 3001;
+    console.error(`[mcp] Starting PayArk SSE Server on port ${port}...`);
+    Bun.serve({
+      port,
+      fetch: app.fetch,
     });
-} else {
-  // Otherwise, start the Hono web server (SSE mode)
-  const port = Number(process.env.PORT) || 3001;
-  Bun.serve({
-    port,
-    fetch: app.fetch,
-  });
-  console.error(
-    `[mcp] PayArk Server running on http://localhost:${port} (SSE)`,
-  );
+    console.error(
+      `[mcp] PayArk SSE Server running at http://localhost:${port}`,
+    );
+  } else {
+    // Default: Stdio mode
+    const pat = process.env.PAYARK_PAT;
+    if (!pat) {
+      console.error(
+        "Critical Error: PAYARK_PAT environment variable is not set.",
+      );
+      console.error(
+        "To run in stdio mode (for Claude, Cursor, Gemini), set PAYARK_PAT.",
+      );
+      console.error("To run in SSE mode, use: bun src/index.ts --sse");
+      process.exit(1);
+    }
+
+    const transport = new StdioServerTransport();
+    mcpServer.authenticate(pat);
+
+    try {
+      await mcpServer.getTransportHandler().connect(transport);
+      console.error("[mcp] PayArk Stdio Server connected and ready.");
+    } catch (err: any) {
+      console.error("[mcp] Fatal error during transport connection:", err);
+      process.exit(1);
+    }
+  }
 }
+
+// Start the server
+main().catch((err) => {
+  console.error("[mcp] Unhandled exception in main():", err);
+  process.exit(1);
+});

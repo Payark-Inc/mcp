@@ -88,6 +88,23 @@ app.get("/", (c) => {
   });
 });
 
+// ── Stdio Support ────────────────────────────────────────────────────────────
+// If PAYARK_PAT is set in the environment, we assume the server is being run
+// in stdio mode (e.g., via Claude Desktop, Cursor, or CLI).
+if (process.env.PAYARK_PAT) {
+  const transport = new StdioServerTransport();
+  mcpServer.authenticate(process.env.PAYARK_PAT);
+  mcpServer
+    .getTransportHandler()
+    .connect(transport)
+    .then(() => {
+      console.error("[mcp] PayArk Server running on stdio");
+    })
+    .catch((err) => {
+      console.error("[mcp] Failed to start stdio transport:", err);
+    });
+}
+
 export default {
   port: process.env.PORT || 3001,
   fetch: app.fetch,

@@ -1,21 +1,40 @@
 {
     "name": "@payark/mcp-server",
     "version": "0.1.0",
-    "private": true,
+    "description": "The official PayArk Model Context Protocol (MCP) server.",
+    "private": false,
     "type": "module",
-    "main": "src/index.ts",
+    "main": "dist/index.js",
     "bin": {
-        "payark-mcp": "./src/index.ts"
+        "payark-mcp": "./dist/index.js"
     },
+    "files": [
+        "dist",
+        "README.md"
+    ],
     "scripts": {
         "dev": "bun --watch src/index.ts",
         "start": "bun src/index.ts",
-        "build": "tsc",
-        "typecheck": "tsc --noEmit"
+        "build": "bun build ./src/index.ts --outfile ./dist/index.js --target bun && chmod +x dist/index.js",
+        "typecheck": "tsc --noEmit",
+        "clean": "rm -rf dist",
+        "prepublishOnly": "bun run build"
     },
+    "publishConfig": {
+        "access": "public"
+    },
+    "keywords": [
+        "payark",
+        "mcp",
+        "model-context-protocol",
+        "payments",
+        "nepal"
+    ],
+    "author": "PayArk Labs",
+    "license": "MIT",
     "dependencies": {
         "@modelcontextprotocol/sdk": "^1.2.0",
-        "@payark/sdk": "workspace:*",
+        "@payark/sdk": "^0.1.1",
         "hono": "^4.6.0",
         "zod": "^3.23.0"
     },

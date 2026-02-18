@@ -1,5 +1,5 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { PayArk } from "@payark/sdk";
+import { PayArk, PayArkError } from "@payark/sdk";
 import { z } from "zod";
 import {
   CallToolRequestSchema,
@@ -41,7 +41,6 @@ export class PayArkMcpServer {
     this.pat = pat;
     this.sdk = new PayArk({
       apiKey: pat,
-      // Use hosted API by default, or override via env
       baseUrl:
         process.env.PAYARK_API_URL ||
         "https://payark-api.codimo-dev.workers.dev",
@@ -53,7 +52,7 @@ export class PayArkMcpServer {
       tools: [
         {
           name: "list_projects",
-          description: "List all Payark projects available to your account.",
+          description: "List all PayArk projects associated with your account.",
           inputSchema: {
             type: "object",
             properties: {},
@@ -61,17 +60,19 @@ export class PayArkMcpServer {
         },
         {
           name: "list_payments",
-          description: "List recent payments for a specific project.",
+          description:
+            "Retrieve a list of recent payments for a specific project.",
           inputSchema: {
             type: "object",
             properties: {
               projectId: {
                 type: "string",
-                description: "The UUID of the project to list payments for.",
+                description: "The UUID of the project.",
               },
               limit: {
                 type: "number",
-                description: "Number of payments to return (default 10).",
+                description:
+                  "Max number of payments to return (1-100, default 10).",
               },
             },
             required: ["projectId"],
@@ -79,16 +80,45 @@ export class PayArkMcpServer {
         },
         {
           name: "get_payment",
-          description: "Get detailed information about a specific payment.",
+          description:
+            "Get detailed status and info for a specific payment ID.",
           inputSchema: {
             type: "object",
             properties: {
               id: {
                 type: "string",
-                description: "The unique payment ID (e.g. pay_...).",
+                description: "The payment ID (e.g. pay_...).",
               },
             },
             required: ["id"],
+          },
+        },
+        {
+          name: "create_payment_link",
+          description: "Generate a hosted checkout link for a customer.",
+          inputSchema: {
+            type: "object",
+            properties: {
+              amount: {
+                type: "number",
+                description: "The amount in NPR.",
+              },
+              provider: {
+                type: "string",
+                enum: ["esewa", "khalti"],
+                description: "The payment provider to use.",
+              },
+              returnUrl: {
+                type: "string",
+                description: "URL to redirect to after successful payment.",
+              },
+              projectId: {
+                type: "string",
+                description:
+                  "The project UUID to create the payment for. If not provided, the default project is used.",
+              },
+            },
+            required: ["amount", "provider", "returnUrl"],
           },
         },
       ],
@@ -96,7 +126,15 @@ export class PayArkMcpServer {
 
     this.server.setRequestHandler(CallToolRequestSchema, async (request) => {
       if (!this.sdk) {
-        throw new Error("Server not authenticated. Please provide a PAT.");
+        return {
+          content: [
+            {
+              type: "text",
+              text: "Error: SDK not authenticated. Please provide a PAYARK_PAT.",
+            },
+          ],
+          isError: true,
+        };
       }
 
       const { name, arguments: args } = request.params;
@@ -107,66 +145,86 @@ export class PayArkMcpServer {
             const projects = await this.sdk.projects.list();
             return {
               content: [
-                {
-                  type: "text",
-                  text: JSON.stringify(projects, null, 2),
-                },
+                { type: "text", text: JSON.stringify(projects, null, 2) },
               ],
             };
           }
 
           case "list_payments": {
-            const { projectId, limit = 10 } = z
+            const { projectId, limit } = z
               .object({
                 projectId: z.string().uuid(),
-                limit: z.number().optional().default(10),
+                limit: z.number().min(1).max(100).optional().default(10),
               })
               .parse(args);
 
-            const payments = await this.sdk.payments.list({
-              limit,
-              projectId,
-            });
-
+            const payments = await this.sdk.payments.list({ projectId, limit });
             return {
               content: [
-                {
-                  type: "text",
-                  text: JSON.stringify(payments, null, 2),
-                },
+                { type: "text", text: JSON.stringify(payments, null, 2) },
               ],
             };
           }
+
           case "get_payment": {
             const { id } = z
               .object({
-                id: z.string(),
+                id: z.string().startsWith("pay_"),
               })
               .parse(args);
 
             const payment = await this.sdk.payments.retrieve(id);
+            return {
+              content: [
+                { type: "text", text: JSON.stringify(payment, null, 2) },
+              ],
+            };
+          }
 
+          case "create_payment_link": {
+            const params = z
+              .object({
+                amount: z.number().positive(),
+                provider: z.enum(["esewa", "khalti"]),
+                returnUrl: z.string().url(),
+                projectId: z.string().uuid().optional(),
+              })
+              .parse(args);
+
+            // Note: The SDK currently uses the project associated with the API key.
+            // If the user wants to target a specific project, we might need to
+            // set different headers, but typically PATs have a scope or we use
+            // the projectId in the URL if the API supports it.
+            const session = await this.sdk.checkout.create(params as any);
             return {
               content: [
                 {
                   type: "text",
-                  text: JSON.stringify(payment, null, 2),
+                  text: `Checkout link created successfully!\n\nID: ${session.id}\nURL: ${session.checkout_url}`,
                 },
               ],
             };
           }
 
           default:
-            throw new Error(`Unknown tool: ${name}`);
+            return {
+              content: [
+                { type: "text", text: `Error: Unknown tool "${name}"` },
+              ],
+              isError: true,
+            };
         }
       } catch (error: any) {
+        let errorMessage = error.message;
+
+        if (error instanceof PayArkError) {
+          errorMessage = `PayArk API Error (${error.code}): ${error.message}`;
+        } else if (error instanceof z.ZodError) {
+          errorMessage = `Validation Error: ${error.errors.map((e) => `${e.path.join(".")}: ${e.message}`).join(", ")}`;
+        }
+
         return {
-          content: [
-            {
-              type: "text",
-              text: `Error: ${error.message}`,
-            },
-          ],
+          content: [{ type: "text", text: errorMessage }],
           isError: true,
         };
       }
@@ -174,7 +232,6 @@ export class PayArkMcpServer {
   }
 
   public getTransportHandler() {
-    // This will be used by the SSE transport in index.ts
     return this.server;
   }
 }

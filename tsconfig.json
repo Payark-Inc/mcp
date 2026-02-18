@@ -3,11 +3,11 @@
         "target": "ESNext",
         "module": "ESNext",
         "moduleResolution": "bundler",
+        "outDir": "./dist",
+        "rootDir": "./src",
         "strict": true,
         "skipLibCheck": true,
         "esModuleInterop": true,
-        "allowImportingTsExtensions": true,
-        "noEmit": true,
         "resolveJsonModule": true,
         "isolatedModules": true,
         "baseUrl": ".",
@@ -15,9 +15,15 @@
             "@payark/sdk": [
                 "../sdk/src/index.ts"
             ]
-        }
+        },
+        "declaration": true,
+        "sourceMap": true
     },
     "include": [
         "src/**/*"
+    ],
+    "exclude": [
+        "node_modules",
+        "dist"
     ]
 }

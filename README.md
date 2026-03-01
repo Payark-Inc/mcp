@@ -14,20 +14,20 @@
 
 The **PayArk MCP Server** is a [Model Context Protocol](https://modelcontextprotocol.io/) integration that gives AI agents like Claude, Cursor, and Gemini direct access to your PayArk account. Instead of switching between dashboards or writing boilerplate API calls, you can ask your AI in plain language:
 
-> *"How many payments did we process through Khalti in the last 24 hours?"*
-> *"Generate a checkout link for Rs. 500."*
-> *"Why did payment `pay_abc123` fail?"*
+> _"How many payments did we process through Khalti in the last 24 hours?"_
+> _"Generate a checkout link for Rs. 500."_
+> _"Why did payment `pay_abc123` fail?"_
 
 ---
 
 ## Available Tools
 
-| Tool | What it does |
-|------|--------------|
-| `list_projects` | Lists all your PayArk projects and their IDs |
-| `list_payments` | Fetches transaction history with optional filters |
-| `get_payment` | Gets the full state of a single payment |
-| `create_payment_link` | Generates a hosted checkout URL |
+| Tool                  | What it does                                      |
+| --------------------- | ------------------------------------------------- |
+| `list_projects`       | Lists all your PayArk projects and their IDs      |
+| `list_payments`       | Fetches transaction history with optional filters |
+| `get_payment`         | Gets the full state of a single payment           |
+| `create_payment_link` | Generates a hosted checkout URL                   |
 
 ---
 

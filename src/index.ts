@@ -6,10 +6,14 @@ import { HonoSSETransport } from "./hono-transport.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
 const app = new Hono();
-const mcpServer = new PayArkMcpServer();
 
-// Active transports by session ID
-const sessions = new Map<string, HonoSSETransport>();
+type SessionContext = {
+  transport: HonoSSETransport;
+  server: PayArkMcpServer;
+};
+
+// Active session contexts by session ID
+const sessions = new Map<string, SessionContext>();
 
 /**
  * SSE Endpoint: Setup connection and return session ID + message endpoint.
@@ -29,20 +33,23 @@ app.get("/sse", async (c: any) => {
     return c.json({ error: "Missing Personal Access Token (PAT)" }, 401);
   }
 
-  // Initialize server logic with this PAT (simplified: one per server instance for now,
-  // or we could make it per session)
-  mcpServer.authenticate(pat);
+  // Create an isolated MCP server per SSE session so auth state cannot leak across clients.
+  const sessionServer = new PayArkMcpServer();
+  sessionServer.authenticate(pat);
 
   return streamSSE(c, async (stream: any) => {
     const transport = new HonoSSETransport("/messages", stream);
     const sessionId = transport.sessionId;
-    sessions.set(sessionId, transport);
+    sessions.set(sessionId, {
+      transport,
+      server: sessionServer,
+    });
 
     transport.onclose = () => {
       sessions.delete(sessionId);
     };
 
-    await mcpServer.getTransportHandler().connect(transport);
+    await sessionServer.getTransportHandler().connect(transport);
 
     console.error(`[mcp] New session started: ${sessionId}`);
 
@@ -65,15 +72,15 @@ app.get("/sse", async (c: any) => {
  */
 app.post("/messages", async (c: any) => {
   const sessionId = c.req.query("sessionId");
-  const transport = sessions.get(sessionId || "");
+  const session = sessions.get(sessionId || "");
 
-  if (!transport) {
+  if (!session) {
     return c.text("Session not found", 404);
   }
 
   try {
     const message = await c.req.json();
-    await transport.handlePostMessage(message);
+    await session.transport.handlePostMessage(message);
     return c.text("accepted");
   } catch (err: any) {
     console.error(`[mcp] Error handling message: ${err.message}`);
@@ -108,6 +115,7 @@ async function main() {
     );
   } else {
     // Default: Stdio mode
+    const mcpServer = new PayArkMcpServer();
     const pat = process.env.PAYARK_PAT;
     if (!pat) {
       console.error(

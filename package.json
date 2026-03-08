@@ -33,10 +33,11 @@
     "author": "PayArk Labs",
     "license": "MIT",
     "dependencies": {
-        "@modelcontextprotocol/sdk": "^1.2.0",
-        "@payark/sdk": "^0.1.2",
-        "hono": "^4.6.0",
-        "zod": "^3.23.0"
+        "@modelcontextprotocol/sdk": "^1.6.0",
+        "@payark/sdk": "workspace:*",
+        "@payark/sdk-effect": "workspace:*",
+        "@effect/schema": "^0.75.5",
+        "effect": "^3.19.19"
     },
     "devDependencies": {
         "@types/bun": "latest",

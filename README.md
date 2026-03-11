@@ -53,7 +53,7 @@ Add this to your `claude_desktop_config.json`:
       "args": ["-y", "@payark/mcp-server"],
       "env": {
         "PAYARK_PAT": "pat_your_token_here",
-        "PAYARK_API_URL": "https://api.payark.com"
+        "PAYARK_API_URL": "https://api.payark.dev"
       }
     }
   }
